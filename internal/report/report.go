@@ -150,14 +150,30 @@ func Markdown(r model.Report) string {
 		fmt.Fprintf(&b, "- LLM: enabled=%s available=%s — %s\n", boolStr(r.LLM.Enabled), boolStr(r.LLM.Available), r.LLM.Note)
 	}
 	b.WriteString("\n## Axes\n\n")
-	b.WriteString("| Axis | Status | Coverage | Confidence | Density | Mass | Systemic | P50 | P90 | Max | Eligible | Measured | Unknown |\n")
-	b.WriteString("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
-	for _, a := range r.Axes {
-		fmt.Fprintf(&b, "| %s | %s | %.3f | %s | %s | %s | %s | %s | %s | %s | %d | %d | %d |\n",
-			a.Axis, a.Status, a.Coverage, ptrStr(a.Confidence), ptrStr(a.Density), ptrStr(a.Mass),
-			ptrStr(a.Systemic), ptrStr(a.P50), ptrStr(a.P90), ptrStr(a.Max),
-			a.EligibleUnits, a.MeasuredUnits, a.UnknownUnits)
+	axisColumns := []markdownColumn{
+		{header: "Axis", align: alignLeft},
+		{header: "Status", align: alignLeft},
+		{header: "Coverage", align: alignRight},
+		{header: "Confidence", align: alignRight},
+		{header: "Density", align: alignRight},
+		{header: "Mass", align: alignRight},
+		{header: "Systemic", align: alignRight},
+		{header: "P50", align: alignRight},
+		{header: "P90", align: alignRight},
+		{header: "Max", align: alignRight},
+		{header: "Eligible", align: alignRight},
+		{header: "Measured", align: alignRight},
+		{header: "Unknown", align: alignRight},
 	}
+	axisRows := make([][]string, 0, len(r.Axes))
+	for _, a := range r.Axes {
+		axisRows = append(axisRows, []string{
+			a.Axis, a.Status, fmt.Sprintf("%.3f", a.Coverage), ptrStr(a.Confidence), ptrStr(a.Density), ptrStr(a.Mass),
+			ptrStr(a.Systemic), ptrStr(a.P50), ptrStr(a.P90), ptrStr(a.Max),
+			fmt.Sprintf("%d", a.EligibleUnits), fmt.Sprintf("%d", a.MeasuredUnits), fmt.Sprintf("%d", a.UnknownUnits),
+		})
+	}
+	b.WriteString(renderMarkdownTable(axisColumns, axisRows))
 	if r.Composite != nil {
 		b.WriteString("\n## Composite (human-only)\n\n")
 		fmt.Fprintf(&b, "- Version: `%s`\n- Value: `%.3f`\n- Coverage: `%.3f`\n- Confidence: `%s`\n",
@@ -173,21 +189,41 @@ func Markdown(r model.Report) string {
 	if len(r.Targets) == 0 {
 		b.WriteString("_No positive-severity targets._\n")
 	} else {
-		b.WriteString("| Axis | Priority | Severity | Exposure | Confidence | Coverage | Unit | Signals |\n")
-		b.WriteString("|---|---:|---:|---:|---:|---:|---|---|\n")
-		for _, t := range r.Targets {
-			fmt.Fprintf(&b, "| %s | %.3f | %.3f | %.3f | %.3f | %.3f | `%s` | %s |\n",
-				t.Axis, t.Priority, t.Severity, t.Exposure, t.Confidence, t.Coverage, t.UnitID, strings.Join(t.Signals, ", "))
+		columns := []markdownColumn{
+			{header: "Axis", align: alignLeft},
+			{header: "Priority", align: alignRight},
+			{header: "Severity", align: alignRight},
+			{header: "Exposure", align: alignRight},
+			{header: "Confidence", align: alignRight},
+			{header: "Coverage", align: alignRight},
+			{header: "Unit", align: alignLeft},
+			{header: "Signals", align: alignLeft},
 		}
+		rows := make([][]string, 0, len(r.Targets))
+		for _, t := range r.Targets {
+			rows = append(rows, []string{
+				t.Axis, fmt.Sprintf("%.3f", t.Priority), fmt.Sprintf("%.3f", t.Severity),
+				fmt.Sprintf("%.3f", t.Exposure), fmt.Sprintf("%.3f", t.Confidence), fmt.Sprintf("%.3f", t.Coverage),
+				"`" + t.UnitID + "`", strings.Join(t.Signals, ", "),
+			})
+		}
+		b.WriteString(renderMarkdownTable(columns, rows))
 	}
 	fmt.Fprintf(&b, "\n## Unknowns (%d)\n\n", len(r.Unknowns))
 	if len(r.Unknowns) == 0 {
 		b.WriteString("_None._\n")
 	} else {
-		b.WriteString("| Axis | Signal | Unit | Reason |\n|---|---|---|---|\n")
-		for _, u := range r.Unknowns {
-			fmt.Fprintf(&b, "| %s | %s | `%s` | %s |\n", u.Axis, u.SignalID, u.UnitID, u.Reason)
+		columns := []markdownColumn{
+			{header: "Axis", align: alignLeft},
+			{header: "Signal", align: alignLeft},
+			{header: "Unit", align: alignLeft},
+			{header: "Reason", align: alignLeft},
 		}
+		rows := make([][]string, 0, len(r.Unknowns))
+		for _, u := range r.Unknowns {
+			rows = append(rows, []string{u.Axis, u.SignalID, "`" + u.UnitID + "`", u.Reason})
+		}
+		b.WriteString(renderMarkdownTable(columns, rows))
 	}
 	return b.String()
 }
@@ -242,11 +278,24 @@ func MarkdownExplain(e score.Explanation) string {
 	if len(e.Axes) == 0 {
 		b.WriteString("_No measured axes._\n")
 	} else {
-		b.WriteString("| Axis | Severity | Coverage | Confidence | Exposure | Priority | Signals |\n|---|---:|---:|---:|---:|---:|---|\n")
-		for _, a := range e.Axes {
-			fmt.Fprintf(&b, "| %s | %.3f | %.3f | %.3f | %.3f | %.3f | %s |\n",
-				a.Axis, a.Severity, a.Coverage, a.Confidence, a.Exposure, a.Priority, strings.Join(a.Signals, ", "))
+		columns := []markdownColumn{
+			{header: "Axis", align: alignLeft},
+			{header: "Severity", align: alignRight},
+			{header: "Coverage", align: alignRight},
+			{header: "Confidence", align: alignRight},
+			{header: "Exposure", align: alignRight},
+			{header: "Priority", align: alignRight},
+			{header: "Signals", align: alignLeft},
 		}
+		rows := make([][]string, 0, len(e.Axes))
+		for _, a := range e.Axes {
+			rows = append(rows, []string{
+				a.Axis, fmt.Sprintf("%.3f", a.Severity), fmt.Sprintf("%.3f", a.Coverage),
+				fmt.Sprintf("%.3f", a.Confidence), fmt.Sprintf("%.3f", a.Exposure), fmt.Sprintf("%.3f", a.Priority),
+				strings.Join(a.Signals, ", "),
+			})
+		}
+		b.WriteString(renderMarkdownTable(columns, rows))
 	}
 	b.WriteString("\n## Observations\n\n")
 	for _, o := range e.Observations {
@@ -305,11 +354,24 @@ func MarkdownDiff(d model.DiffReport) string {
 	b.WriteString("# debt diff\n\n")
 	fmt.Fprintf(&b, "- Schema: `%s`\n- Base: `%s` (`%s`)\n- Head: `%s` (`%s`)\n\n",
 		d.SchemaVersion, d.Base.Rev, d.Base.Commit, d.Head.Rev, d.Head.Commit)
-	b.WriteString("## Axes\n\n| Axis | Base | Head | Delta | Base coverage | Head coverage | Delta mass |\n|---|---:|---:|---:|---:|---:|---:|\n")
-	for _, a := range d.Axes {
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %.3f | %.3f | %s |\n",
-			a.Axis, ptrStr(a.Base), ptrStr(a.Head), ptrStr(a.Delta), a.BaseCoverage, a.HeadCoverage, ptrStr(a.DeltaMass))
+	b.WriteString("## Axes\n\n")
+	columns := []markdownColumn{
+		{header: "Axis", align: alignLeft},
+		{header: "Base", align: alignRight},
+		{header: "Head", align: alignRight},
+		{header: "Delta", align: alignRight},
+		{header: "Base coverage", align: alignRight},
+		{header: "Head coverage", align: alignRight},
+		{header: "Delta mass", align: alignRight},
 	}
+	rows := make([][]string, 0, len(d.Axes))
+	for _, a := range d.Axes {
+		rows = append(rows, []string{
+			a.Axis, ptrStr(a.Base), ptrStr(a.Head), ptrStr(a.Delta),
+			fmt.Sprintf("%.3f", a.BaseCoverage), fmt.Sprintf("%.3f", a.HeadCoverage), ptrStr(a.DeltaMass),
+		})
+	}
+	b.WriteString(renderMarkdownTable(columns, rows))
 	fmt.Fprintf(&b, "\n## Units added (%d)\n\n", len(d.UnitsAdded))
 	for _, u := range d.UnitsAdded {
 		fmt.Fprintf(&b, "- `%s`\n", u)
