@@ -176,15 +176,6 @@ func TestScanFormatsAxisCompositeAndLLM(t *testing.T) {
 	require.NotNil(t, comp.Composite)
 	assert.Equal(t, model.CompositeVersion, comp.Composite.Version)
 
-	out, errOut, code = run(t, "scan", r.Dir, "--format", "json", "--llm")
-	require.Equal(t, 0, code, "stderr: %s", errOut)
-	assert.Contains(t, errOut, "LLM layer is not implemented in this slice")
-	var llmRep model.Report
-	require.NoError(t, json.Unmarshal([]byte(out), &llmRep))
-	require.NotNil(t, llmRep.LLM)
-	assert.True(t, llmRep.LLM.Enabled)
-	assert.False(t, llmRep.LLM.Available)
-
 	// Error paths: nonzero exit, error on stderr, nothing on stdout.
 	stdout, stderr, code := run(t, "scan", r.Dir, "--format", "xml")
 	assert.NotEqual(t, 0, code)

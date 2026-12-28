@@ -83,6 +83,36 @@ type Commit struct {
 	Changes     []Change
 }
 
+// BlobCache caches blobs by (maxRead, OID) across snapshots. It is not safe for
+// concurrent use.
+type BlobCache struct {
+	blobs map[string]Blob
+}
+
+// NewBlobCache returns an empty blob cache.
+func NewBlobCache() *BlobCache {
+	return &BlobCache{blobs: make(map[string]Blob)}
+}
+
+func blobCacheKey(maxRead int64, oid string) string {
+	return strconv.FormatInt(maxRead, 10) + ":" + oid
+}
+
+func (c *BlobCache) get(maxRead int64, oid string) (Blob, bool) {
+	if c == nil {
+		return Blob{}, false
+	}
+	b, ok := c.blobs[blobCacheKey(maxRead, oid)]
+	return b, ok
+}
+
+func (c *BlobCache) put(maxRead int64, oid string, b Blob) {
+	if c == nil {
+		return
+	}
+	c.blobs[blobCacheKey(maxRead, oid)] = b
+}
+
 // Snapshot is a deterministic view of a repository revision (or directory).
 type Snapshot struct {
 	VCS           string // "git" or "none"
@@ -335,6 +365,12 @@ func Excluded(p string, patterns []string) bool {
 // Snapshot builds a snapshot of the git tree at rev. It never reads the dirty
 // worktree. largeThreshold classifies large (non-binary) artifacts.
 func (r *Repo) Snapshot(rev string, exclude []string, maxRead, largeThreshold int64) (*Snapshot, error) {
+	return r.SnapshotWithCache(rev, exclude, maxRead, largeThreshold, nil)
+}
+
+// SnapshotWithCache is Snapshot with a shared content-addressed blob cache, so
+// sweeping many commits reads each blob OID at most once.
+func (r *Repo) SnapshotWithCache(rev string, exclude []string, maxRead, largeThreshold int64, cache *BlobCache) (*Snapshot, error) {
 	if maxRead <= 0 {
 		maxRead = DefaultMaxRead
 	}
@@ -357,9 +393,29 @@ func (r *Repo) Snapshot(rev string, exclude []string, maxRead, largeThreshold in
 		kept = append(kept, e)
 		oids = append(oids, e.OID)
 	}
-	blobs, err := r.ReadBlobs(oids, maxRead)
-	if err != nil {
-		return nil, err
+	blobs := make(map[string]Blob, len(oids))
+	missing := make([]string, 0, len(oids))
+	seen := make(map[string]bool, len(oids))
+	for _, oid := range oids {
+		if seen[oid] {
+			continue
+		}
+		seen[oid] = true
+		if b, ok := cache.get(maxRead, oid); ok {
+			blobs[oid] = b
+			continue
+		}
+		missing = append(missing, oid)
+	}
+	if len(missing) > 0 {
+		read, err := r.ReadBlobs(missing, maxRead)
+		if err != nil {
+			return nil, err
+		}
+		for oid, b := range read {
+			blobs[oid] = b
+			cache.put(maxRead, oid, b)
+		}
 	}
 	files := make([]File, 0, len(kept))
 	for _, e := range kept {
@@ -540,6 +596,67 @@ func (r *Repo) CommitMeta(rev string) (Commit, error) {
 		AuthorDate:  parts[4],
 		Subject:     parts[5],
 	}, nil
+}
+
+// FirstParentChain returns the commit SHAs on the first-parent chain of to in
+// chronological order (oldest first). When from is non-empty, the chain starts
+// at from inclusive and from must be on that first-parent chain. It never uses
+// --all, so refs such as refs/jj/keep/* cannot leak into the result.
+func (r *Repo) FirstParentChain(to, from string) ([]string, error) {
+	if err := ValidateRev(to); err != nil {
+		return nil, err
+	}
+	toSHA, err := r.ResolveRev(to)
+	if err != nil {
+		return nil, err
+	}
+	out, err := runGit(r.Root, "rev-list", "--first-parent", "--reverse", toSHA)
+	if err != nil {
+		return nil, err
+	}
+	chain := strings.Fields(out)
+	if len(chain) == 0 {
+		return nil, fmt.Errorf("no commits reachable from %s", to)
+	}
+	if from == "" {
+		return chain, nil
+	}
+	if err := ValidateRev(from); err != nil {
+		return nil, err
+	}
+	fromSHA, err := r.ResolveRev(from)
+	if err != nil {
+		return nil, err
+	}
+	for i, sha := range chain {
+		if sha == fromSHA {
+			return chain[i:], nil
+		}
+	}
+	return nil, fmt.Errorf("revision %s is not on the first-parent chain of %s", from, to)
+}
+
+// CommitChanges returns the changes introduced by commit relative to its first
+// parent (or the empty tree for a root commit), with rename detection enabled.
+func (r *Repo) CommitChanges(commit string) ([]Change, error) {
+	sha, err := r.ResolveRev(commit)
+	if err != nil {
+		return nil, err
+	}
+	meta, err := r.CommitMeta(sha)
+	if err != nil {
+		return nil, err
+	}
+	var out []byte
+	if len(meta.Parents) == 0 {
+		out, err = runGitBytes(r.Root, "diff-tree", "--root", "--no-commit-id", "--name-status", "-r", "-M", "-z", "--no-color", sha)
+	} else {
+		out, err = runGitBytes(r.Root, "diff-tree", "--no-commit-id", "--name-status", "-r", "-M", "-z", "--no-color", meta.Parents[0], sha)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parseNameStatus(out)
 }
 
 // ChangedFiles returns the files changed between two revisions with rename

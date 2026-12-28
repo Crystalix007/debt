@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"debt/internal/analyze"
+	"debt/internal/llm"
 	"debt/internal/model"
 	"debt/internal/testutil"
 )
@@ -265,7 +266,6 @@ func TestAxisFilterAndCompositeAndLLM(t *testing.T) {
 		Path:             r.Dir,
 		Axes:             []string{"comprehension,coupling"},
 		IncludeComposite: true,
-		LLM:              true,
 	})
 	require.NoError(t, err)
 	rep := res.Report
@@ -277,10 +277,15 @@ func TestAxisFilterAndCompositeAndLLM(t *testing.T) {
 	}
 	require.NotNil(t, rep.Composite)
 	assert.Equal(t, model.CompositeVersion, rep.Composite.Version)
-	require.NotNil(t, rep.LLM)
-	assert.True(t, rep.LLM.Enabled)
-	assert.False(t, rep.LLM.Available)
-	assert.Contains(t, rep.LLM.Note, "not implemented in this slice")
+	assert.Nil(t, rep.LLM, "LLM must be off by default")
+
+	// --llm without environment configuration is a clear, clean failure.
+	for _, k := range []string{llm.EnvBaseURL, llm.EnvAPIKey, llm.EnvModel} {
+		t.Setenv(k, "")
+	}
+	_, err = analyze.Run(analyze.Options{Path: r.Dir, LLM: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing required environment variables")
 }
 
 func TestNonGitDirectoryScanHasUnknownHistory(t *testing.T) {

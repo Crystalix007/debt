@@ -41,6 +41,8 @@ func NewRootCmd() *cobra.Command {
 	root.PersistentFlags().StringVar(&configFile, "config", "", "path to .debt.toml (default: <PATH>/.debt.toml when present)")
 	root.AddCommand(
 		newScanCmd(&configFile),
+		newHistoryCmd(&configFile),
+		newBaselineCmd(&configFile),
 		newExplainCmd(&configFile),
 		newDiffCmd(&configFile),
 		newTargetsCmd(&configFile),
@@ -90,12 +92,6 @@ func renderReport(format string, rep model.Report) ([]byte, error) {
 		return []byte(report.Text(rep)), nil
 	default:
 		return nil, fmt.Errorf("unsupported format %q", format)
-	}
-}
-
-func warnLLM(cmd *cobra.Command, rep model.Report) {
-	if rep.LLM != nil {
-		fmt.Fprintln(cmd.ErrOrStderr(), "warning: LLM layer is not implemented in this slice; deterministic scan only. The LLM layer will be optional, advisory, cited and cached in the next slice.")
 	}
 }
 

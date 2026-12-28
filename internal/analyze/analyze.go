@@ -11,6 +11,7 @@ import (
 
 	"debt/internal/config"
 	"debt/internal/golang"
+	"debt/internal/llm"
 	"debt/internal/model"
 	"debt/internal/score"
 	"debt/internal/signals"
@@ -28,6 +29,8 @@ type Options struct {
 	FullHistory      bool // overrides config to true when set
 	TopPerAxis       int
 	LLM              bool
+	LLMCacheDir      string // optional cache dir override (flag); env/config used otherwise
+	NoLLM            bool   // force deterministic-only scans (used by history sweeps)
 }
 
 // Result is a completed scan plus exposure stats used by explain.
@@ -36,7 +39,10 @@ type Result struct {
 	Stats  []model.UnitStats
 }
 
-// ResolveConfig loads and validates the effective configuration for opts.
+// ResolveConfig loads and validates the effective configuration for opts. A
+// CLI --rev override is validated separately and is not folded into the
+// config hash, so scans of different revisions of the same config remain
+// comparable (e.g. by baseline check).
 func ResolveConfig(opts Options) (config.Config, string, bool, error) {
 	p := opts.Path
 	if p == "" {
@@ -45,9 +51,6 @@ func ResolveConfig(opts Options) (config.Config, string, bool, error) {
 	cfg, source, found, err := config.LoadForScan(p, opts.ConfigFile)
 	if err != nil {
 		return config.Config{}, source, found, err
-	}
-	if opts.Rev != "" {
-		cfg.Scan.Rev = opts.Rev
 	}
 	if opts.HistoryWindow > 0 {
 		cfg.Scan.HistoryWindow = opts.HistoryWindow
@@ -58,7 +61,21 @@ func ResolveConfig(opts Options) (config.Config, string, bool, error) {
 	if err := cfg.Validate(); err != nil {
 		return config.Config{}, source, found, err
 	}
+	if opts.Rev != "" {
+		if err := vcs.ValidateRev(opts.Rev); err != nil {
+			return config.Config{}, source, found, fmt.Errorf("rev: %w", err)
+		}
+	}
 	return cfg, source, found, nil
+}
+
+// EffectiveRev returns the explicit opts.Rev override when set, otherwise the
+// configured scan revision.
+func EffectiveRev(cfg config.Config, opts Options) string {
+	if opts.Rev != "" {
+		return opts.Rev
+	}
+	return cfg.Scan.Rev
 }
 
 // NormalizeAxes validates and returns the canonical axis subset.
@@ -112,7 +129,6 @@ func Run(opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfgHash := cfg.Hash()
 
 	var snap *vcs.Snapshot
 	var hist *signals.HistoryData
@@ -120,7 +136,7 @@ func Run(opts Options) (*Result, error) {
 	repo, gitErr := vcs.Open(p)
 	switch {
 	case gitErr == nil:
-		snap, err = repo.Snapshot(cfg.Scan.Rev, cfg.Scan.Exclude, cfg.Scan.MaxReadBytes, cfg.Scan.LargeThresholdBytes)
+		snap, err = repo.Snapshot(EffectiveRev(cfg, opts), cfg.Scan.Exclude, cfg.Scan.MaxReadBytes, cfg.Scan.LargeThresholdBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -146,6 +162,14 @@ func Run(opts Options) (*Result, error) {
 		return nil, gitErr
 	}
 
+	return EvaluateSnapshot(cfg, snap, hist, historyReason, axes, opts)
+}
+
+// EvaluateSnapshot runs Go analysis, signal evaluation, deterministic scoring
+// and report validation for an already-built snapshot. It is shared by scan and
+// history so both use identical measurement and scoring code.
+func EvaluateSnapshot(cfg config.Config, snap *vcs.Snapshot, hist *signals.HistoryData, historyReason string, axes []string, opts Options) (*Result, error) {
+	cfgHash := cfg.Hash()
 	inputs := make([]golang.InputFile, 0, len(snap.Files))
 	for _, f := range snap.Files {
 		inputs = append(inputs, golang.InputFile{
@@ -190,19 +214,25 @@ func Run(opts Options) (*Result, error) {
 		Units:        sigRes.Units,
 		Observations: sigRes.Observations,
 	}
-	if opts.LLM || cfg.LLM.Enabled {
-		rep.LLM = &model.LLMStatus{
-			Enabled:   true,
-			Available: false,
-			Note:      "LLM layer is not implemented in this slice; deterministic scan only. The LLM layer will be optional, advisory, cited and cached in a later slice.",
-		}
-	}
+	llmRequested := (opts.LLM || cfg.LLM.Enabled) && !opts.NoLLM
 	if err := score.Aggregate(rep, sigRes.Stats, score.Options{
 		Axes:             axes,
 		TopPerAxis:       opts.TopPerAxis,
 		IncludeComposite: opts.IncludeComposite,
 	}); err != nil {
 		return nil, err
+	}
+	if llmRequested {
+		if err := llm.Enrich(rep, snap, cfgHash, llm.Options{
+			Env: llm.EnvNames{
+				BaseURL: cfg.LLM.BaseURLEnv,
+				APIKey:  cfg.LLM.APIKeyEnv,
+				Model:   cfg.LLM.ModelEnv,
+			},
+			CacheDir: opts.LLMCacheDir,
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if err := model.ValidateReport(*rep); err != nil {
 		return nil, fmt.Errorf("internal report validation: %w", err)

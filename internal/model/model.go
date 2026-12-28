@@ -112,27 +112,38 @@ const (
 	DeterminismSampled      = "sampled"
 )
 
+// LLMProvenance records the model, prompt and input hashes for an advisory
+// LLM observation. It never contains credentials or endpoints.
+type LLMProvenance struct {
+	Model         string `json:"model"`
+	PromptVersion string `json:"prompt_version"`
+	PromptHash    string `json:"prompt_hash"`
+	InputHash     string `json:"input_hash"`
+	SchemaVersion string `json:"schema_version"`
+}
+
 // Observation is one signal measurement on one unit. RawValue and
 // NormalizedSeverity are pointers so that unknown observations cannot be
 // mistaken for zero-valued measurements.
 type Observation struct {
-	UnitID             string   `json:"unit_id"`
-	Axis               string   `json:"axis"`
-	Subdimension       string   `json:"subdimension"`
-	SignalID           string   `json:"signal_id"`
-	RawValue           *float64 `json:"raw_value"`
-	UnitOfMeasure      string   `json:"unit_of_measure"`
-	NormalizedSeverity *float64 `json:"normalized_severity"`
-	Status             string   `json:"status"`
-	Reason             string   `json:"reason,omitempty"`
-	Coverage           float64  `json:"coverage"`
-	Confidence         float64  `json:"confidence"`
-	Method             string   `json:"method"`
-	Determinism        string   `json:"determinism"`
-	Evidence           []string `json:"evidence"`
-	ToolVersion        string   `json:"tool_version"`
-	ConfigHash         string   `json:"config_hash"`
-	SignalVersion      string   `json:"signal_version"`
+	UnitID             string         `json:"unit_id"`
+	Axis               string         `json:"axis"`
+	Subdimension       string         `json:"subdimension"`
+	SignalID           string         `json:"signal_id"`
+	RawValue           *float64       `json:"raw_value"`
+	UnitOfMeasure      string         `json:"unit_of_measure"`
+	NormalizedSeverity *float64       `json:"normalized_severity"`
+	Status             string         `json:"status"`
+	Reason             string         `json:"reason,omitempty"`
+	Coverage           float64        `json:"coverage"`
+	Confidence         float64        `json:"confidence"`
+	Method             string         `json:"method"`
+	Determinism        string         `json:"determinism"`
+	Evidence           []string       `json:"evidence"`
+	ToolVersion        string         `json:"tool_version"`
+	ConfigHash         string         `json:"config_hash"`
+	SignalVersion      string         `json:"signal_version"`
+	LLM                *LLMProvenance `json:"llm,omitempty"`
 }
 
 // Round6 rounds to six decimal places to keep JSON stable and readable.
@@ -269,6 +280,17 @@ func ValidateObservation(o Observation) error {
 	if o.ToolVersion == "" || o.ConfigHash == "" || o.SignalVersion == "" {
 		return fmt.Errorf("observation %s/%s: missing versions", o.SignalID, o.UnitID)
 	}
+	if o.Method == MethodLLM {
+		if o.Determinism != DeterminismSampled {
+			return fmt.Errorf("observation %s/%s: llm observations must be sampled", o.SignalID, o.UnitID)
+		}
+		if o.LLM == nil {
+			return fmt.Errorf("observation %s/%s: llm observation missing provenance", o.SignalID, o.UnitID)
+		}
+		if o.LLM.Model == "" || o.LLM.PromptVersion == "" || o.LLM.PromptHash == "" || o.LLM.InputHash == "" || o.LLM.SchemaVersion == "" {
+			return fmt.Errorf("observation %s/%s: llm provenance missing model/prompt/input/schema hashes", o.SignalID, o.UnitID)
+		}
+	}
 	return nil
 }
 
@@ -360,12 +382,21 @@ type RepoInfo struct {
 	DuplicationWin int    `json:"duplication_window_tokens"`
 }
 
-// LLMStatus records the LLM layer state. The LLM layer is advisory, optional and
-// disabled by default; this slice accepts the flag but makes no live calls.
+// LLMStatus records the LLM layer state. The LLM layer is advisory, optional,
+// cited and cached; it is disabled by default and never enters deterministic
+// axis aggregation or hard gates.
 type LLMStatus struct {
-	Enabled   bool   `json:"enabled"`
-	Available bool   `json:"available"`
-	Note      string `json:"note"`
+	Enabled              bool   `json:"enabled"`
+	Available            bool   `json:"available"`
+	Note                 string `json:"note"`
+	Model                string `json:"model,omitempty"`
+	PromptVersion        string `json:"prompt_version,omitempty"`
+	PromptHash           string `json:"prompt_hash,omitempty"`
+	InputHash            string `json:"input_hash,omitempty"`
+	SchemaVersion        string `json:"schema_version,omitempty"`
+	AdvisoryObservations int    `json:"advisory_observations"`
+	Unverified           int    `json:"unverified"`
+	Abstained            bool   `json:"abstained,omitempty"`
 }
 
 // Report is the canonical deterministic report document.

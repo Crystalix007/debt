@@ -70,6 +70,11 @@ func computeUnitAxis(obs []model.Observation) (unitAxisScore, bool) {
 	sigSet := make(map[string]bool)
 	evSet := make(map[string]bool)
 	for _, o := range obs {
+		if o.Method == model.MethodLLM {
+			// LLM observations are advisory only and never enter deterministic
+			// axis severity, coverage, mass or target ranking.
+			continue
+		}
 		if o.Status != model.StatusMeasured || o.NormalizedSeverity == nil {
 			continue
 		}
@@ -158,6 +163,10 @@ func Aggregate(rep *model.Report, stats []model.UnitStats, opts Options) error {
 
 	obsByAxis := make(map[string][]model.Observation)
 	for _, o := range rep.Observations {
+		if o.Method == model.MethodLLM {
+			// Keep deterministic aggregation and unknowns strictly deterministic.
+			continue
+		}
 		obsByAxis[o.Axis] = append(obsByAxis[o.Axis], o)
 	}
 
@@ -358,22 +367,23 @@ const ExplainSchemaVersion = "debt.explain/v1"
 // ObservationExplanation is one observation annotated with its signal
 // documentation for explain output.
 type ObservationExplanation struct {
-	SignalID           string   `json:"signal_id"`
-	Axis               string   `json:"axis"`
-	Subdimension       string   `json:"subdimension"`
-	RawValue           *float64 `json:"raw_value"`
-	UnitOfMeasure      string   `json:"unit_of_measure"`
-	NormalizedSeverity *float64 `json:"normalized_severity"`
-	Status             string   `json:"status"`
-	Reason             string   `json:"reason,omitempty"`
-	Coverage           float64  `json:"coverage"`
-	Confidence         float64  `json:"confidence"`
-	Method             string   `json:"method"`
-	Determinism        string   `json:"determinism"`
-	Evidence           []string `json:"evidence"`
-	Normalization      string   `json:"normalization"`
-	Description        string   `json:"description"`
-	SignalVersion      string   `json:"signal_version"`
+	SignalID           string               `json:"signal_id"`
+	Axis               string               `json:"axis"`
+	Subdimension       string               `json:"subdimension"`
+	RawValue           *float64             `json:"raw_value"`
+	UnitOfMeasure      string               `json:"unit_of_measure"`
+	NormalizedSeverity *float64             `json:"normalized_severity"`
+	Status             string               `json:"status"`
+	Reason             string               `json:"reason,omitempty"`
+	Coverage           float64              `json:"coverage"`
+	Confidence         float64              `json:"confidence"`
+	Method             string               `json:"method"`
+	Determinism        string               `json:"determinism"`
+	Evidence           []string             `json:"evidence"`
+	Normalization      string               `json:"normalization"`
+	Description        string               `json:"description"`
+	SignalVersion      string               `json:"signal_version"`
+	LLM                *model.LLMProvenance `json:"llm,omitempty"`
 }
 
 // UnitAxisExplanation is one axis roll-up for a single unit.
@@ -430,7 +440,13 @@ func Explain(rep *model.Report, stats []model.UnitStats, unitID string) (*Explan
 			continue
 		}
 		byAxis[o.Axis] = append(byAxis[o.Axis], o)
-		def, _ := signals.Def(o.SignalID)
+		def, ok := signals.Def(o.SignalID)
+		normalization := def.Normalization
+		description := def.Description
+		if !ok && o.Method == model.MethodLLM {
+			normalization = "advisory: model-reported severity with validated snapshot citations; excluded from deterministic axis aggregation and hard gates"
+			description = "Optional LLM advisory observation. It is sampled, cached, cited and never authoritative."
+		}
 		out.Observations = append(out.Observations, ObservationExplanation{
 			SignalID:           o.SignalID,
 			Axis:               o.Axis,
@@ -445,9 +461,10 @@ func Explain(rep *model.Report, stats []model.UnitStats, unitID string) (*Explan
 			Method:             o.Method,
 			Determinism:        o.Determinism,
 			Evidence:           o.Evidence,
-			Normalization:      def.Normalization,
-			Description:        def.Description,
+			Normalization:      normalization,
+			Description:        description,
 			SignalVersion:      o.SignalVersion,
+			LLM:                o.LLM,
 		})
 	}
 	for _, axis := range model.Axes {

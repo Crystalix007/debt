@@ -16,6 +16,7 @@ func newScanCmd(configFile *string) *cobra.Command {
 		axes          []string
 		composite     bool
 		llm           bool
+		llmCache      string
 		fullHistory   bool
 		historyWindow int
 	)
@@ -29,11 +30,12 @@ func newScanCmd(configFile *string) *cobra.Command {
 			if err := checkFormat(format, "text", "json", "md"); err != nil {
 				return err
 			}
-			res, err := analyze.Run(scanOptions(defaultPath(args), rev, *configFile, axes, composite, llm, fullHistory, historyWindow, 0))
+			opts := scanOptions(defaultPath(args), rev, *configFile, axes, composite, llm, fullHistory, historyWindow, 0)
+			opts.LLMCacheDir = llmCache
+			res, err := analyze.Run(opts)
 			if err != nil {
 				return err
 			}
-			warnLLM(cmd, *res.Report)
 			out, err := renderReport(format, *res.Report)
 			if err != nil {
 				return err
@@ -45,7 +47,8 @@ func newScanCmd(configFile *string) *cobra.Command {
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text, json or md")
 	cmd.Flags().StringArrayVar(&axes, "axis", nil, "restrict to axis (repeatable or comma-separated); default all eight axes")
 	cmd.Flags().BoolVar(&composite, "composite", false, "include the optional human-only composite rollup (off by default)")
-	cmd.Flags().BoolVar(&llm, "llm", false, "request optional LLM evidence (accepted, but the LLM layer is a later slice; no live calls)")
+	cmd.Flags().BoolVar(&llm, "llm", false, "request optional advisory LLM evidence (requires DEBT_LLM_BASE_URL, DEBT_LLM_API_KEY, DEBT_LLM_MODEL; cached, cited, never in deterministic scores)")
+	cmd.Flags().StringVar(&llmCache, "llm-cache", "", "LLM response cache directory (default DEBT_LLM_CACHE_DIR or .debt-llm-cache)")
 	cmd.Flags().BoolVar(&fullHistory, "full-history", false, "traverse all parents instead of first-parent only (never --all)")
 	cmd.Flags().IntVar(&historyWindow, "history-window", 0, "number of commits in the history window (0 = config)")
 	return cmd
