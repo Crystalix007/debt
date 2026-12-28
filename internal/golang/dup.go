@@ -12,7 +12,9 @@ import (
 
 const (
 	dupWindowTokens = 30
-	dupStepTokens   = 10
+	// Sample every window start so clones are found regardless of the
+	// token-offset phase at which their copies begin.
+	dupStepTokens   = 1
 	maxDupGroups    = 100
 	maxFileDupLines = 10
 )

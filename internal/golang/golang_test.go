@@ -357,3 +357,140 @@ func TestAnalyzeIsOrderIndependent(t *testing.T) {
 	assert.Equal(t, r1.Duplication.Ratio, r2.Duplication.Ratio)
 	assert.Equal(t, r1.Duplication.Groups, r2.Duplication.Groups)
 }
+
+const phaseCloneBody = `func Sum(values []int) int {
+	result := 0
+	for _, item := range values {
+		if item < 0 {
+			continue
+		}
+		if item%2 == 0 {
+			result += item
+		} else {
+			result += item * 2
+		}
+	}
+	return result
+}
+`
+
+const phaseCleanSource = `package pkg
+
+func Transform(items []string) map[string]int {
+	counts := make(map[string]int)
+	for _, item := range items {
+		switch {
+		case item == "":
+			continue
+		default:
+			counts[item] = len(item) + 1
+		}
+	}
+	return counts
+}
+`
+
+func TestDuplicationPhaseInvariantAcrossFiles(t *testing.T) {
+	// The clone starts at token index 2 in a.go and token index 6 in b.go:
+	// a phase difference of 4, which stride-10 sampling cannot align.
+	rm := golang.Analyze([]golang.InputFile{
+		file("pkg/a.go", "package pkg\n\n"+phaseCloneBody),
+		file("pkg/b.go", "package pkg\n\nconst offset = 1\n\n"+phaseCloneBody),
+		file("pkg/clean.go", phaseCleanSource),
+	})
+	byPath := make(map[string]golang.FileMetrics)
+	for _, fm := range rm.Files {
+		byPath[fm.Path] = fm
+	}
+	assert.Greater(t, byPath["pkg/a.go"].DuplicatedTokens, 0)
+	assert.Greater(t, byPath["pkg/b.go"].DuplicatedTokens, 0)
+	assert.Equal(t, 0, byPath["pkg/clean.go"].DuplicatedTokens)
+	assert.Empty(t, byPath["pkg/clean.go"].DuplicationEvidence)
+
+	found := false
+	for _, g := range rm.Duplication.Groups {
+		var aLoc, bLoc *golang.DuplicateLocation
+		for i := range g.Locations {
+			loc := &g.Locations[i]
+			if loc.Path == "pkg/a.go" && loc.TokenIndex == 2 {
+				aLoc = loc
+			}
+			if loc.Path == "pkg/b.go" && loc.TokenIndex == 6 {
+				bLoc = loc
+			}
+		}
+		if aLoc != nil && bLoc != nil {
+			found = true
+			break
+		}
+	}
+	assert.True(t, found, "expected a duplicated window at token offsets 2 and 6 (phase delta 4)")
+}
+
+func TestDuplicationPhaseInvariantSameFile(t *testing.T) {
+	// Two copies in one file start 51 tokens apart (51 mod 10 = 1).
+	src := "package pkg\n\n" + phaseCloneBody + "\n" + strings.Replace(phaseCloneBody, "Sum", "SumAlt", 1)
+	rm := golang.Analyze([]golang.InputFile{
+		file("pkg/c.go", src),
+		file("pkg/clean.go", phaseCleanSource),
+	})
+	byPath := make(map[string]golang.FileMetrics)
+	for _, fm := range rm.Files {
+		byPath[fm.Path] = fm
+	}
+	assert.Greater(t, byPath["pkg/c.go"].DuplicatedTokens, 0)
+	assert.Equal(t, 0, byPath["pkg/clean.go"].DuplicatedTokens)
+
+	found := false
+	for _, g := range rm.Duplication.Groups {
+		first, second := -1, -1
+		for _, loc := range g.Locations {
+			if loc.Path != "pkg/c.go" {
+				continue
+			}
+			if first == -1 {
+				first = loc.TokenIndex
+			} else {
+				second = loc.TokenIndex
+				break
+			}
+		}
+		if first >= 0 && second-first >= 30 && (second-first)%10 != 0 {
+			found = true
+			break
+		}
+	}
+	assert.True(t, found, "expected a same-file duplicate with a non-multiple-of-10 token offset")
+}
+
+func TestDuplicationBenignControlsStayClean(t *testing.T) {
+	variants := map[string]golang.InputFile{
+		"clean":      file("pkg/clean.go", phaseCleanSource),
+		"comment":    file("pkg/clean.go", "// Package pkg helpers.\npackage pkg\n\n// Transform counts items.\n/* block comment */\n"+strings.Replace(phaseCleanSource, "package pkg\n\n", "", 1)),
+		"whitespace": file("pkg/clean.go", strings.ReplaceAll(phaseCleanSource, "\n", "\n\n")+"\n   \n\t\n"),
+		"rename": file("pkg/clean.go", strings.NewReplacer(
+			"Transform", "RenameAll",
+			"items", "entries",
+			"item", "entry",
+			"counts", "tally",
+		).Replace(phaseCleanSource)),
+	}
+	for name, goFile := range variants {
+		t.Run(name, func(t *testing.T) {
+			rm := golang.Analyze([]golang.InputFile{goFile})
+			assert.Equal(t, 0, rm.Duplication.DuplicatedTokens)
+			assert.Empty(t, rm.Duplication.Groups)
+			require.Len(t, rm.Files, 1)
+			assert.Equal(t, 0, rm.Files[0].DuplicatedTokens)
+			assert.Empty(t, rm.Files[0].DuplicationEvidence)
+		})
+	}
+	t.Run("doc", func(t *testing.T) {
+		rm := golang.Analyze([]golang.InputFile{
+			file("pkg/clean.go", phaseCleanSource),
+			file("README.md", "# Fixture\n\nRoutine documentation update.\n"),
+		})
+		assert.Equal(t, 0, rm.Duplication.DuplicatedTokens)
+		assert.Empty(t, rm.Duplication.Groups)
+	})
+}

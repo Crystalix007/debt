@@ -33,7 +33,10 @@ const (
 	HigherIsBest  = "higher_is_better"
 )
 
-const signalVersion = "v1"
+const (
+	signalVersion    = "v1"
+	dupSignalVersion = "v2"
+)
 
 // Saturating maps raw to [0,1] with a documented saturating transform:
 // 1 - exp(-ln2 * max(0, raw-baseline) / halfSaturation), so severity is 0 at or
@@ -137,15 +140,15 @@ var defs = []SignalDef{
 	// 3. Duplication & accretion
 	{
 		ID: "accretion.file.duplication", Axis: model.AxisAccretion, Subdimension: "clones",
-		UnitKind: model.UnitFile, Description: "Share of normalized tokens in a non-test Go file covered by 30-token windows duplicated elsewhere.",
+		UnitKind: model.UnitFile, Description: "Share of normalized tokens in a non-test Go file covered by 30-token windows duplicated elsewhere (dense phase-invariant sampling).",
 		Direction: HigherIsWorse, Normalization: "saturating: 1-exp(-ln2*ratio/0.15); 0 at 0, 0.5 at 15% duplicated tokens",
-		Version: signalVersion, Method: model.MethodDeterministic, Determinism: model.DeterminismReproducible, BaseConfidence: 0.85,
+		Version: dupSignalVersion, Method: model.MethodDeterministic, Determinism: model.DeterminismReproducible, BaseConfidence: 0.85,
 	},
 	{
 		ID: "accretion.repo.duplication", Axis: model.AxisAccretion, Subdimension: "clones",
-		UnitKind: model.UnitRepo, Description: "Share of normalized non-test Go tokens covered by duplicated 30-token windows across the repository.",
+		UnitKind: model.UnitRepo, Description: "Share of normalized non-test Go tokens covered by duplicated 30-token windows across the repository (dense phase-invariant sampling).",
 		Direction: HigherIsWorse, Normalization: "saturating: 1-exp(-ln2*ratio/0.15); 0 at 0, 0.5 at 15% duplicated tokens",
-		Version: signalVersion, Method: model.MethodDeterministic, Determinism: model.DeterminismReproducible, BaseConfidence: 0.85,
+		Version: dupSignalVersion, Method: model.MethodDeterministic, Determinism: model.DeterminismReproducible, BaseConfidence: 0.85,
 	},
 	{
 		ID: "accretion.file.legacy_markers", Axis: model.AxisAccretion, Subdimension: "legacy_residue",
