@@ -451,6 +451,11 @@ func TestMetricsAndVersionCommands(t *testing.T) {
 	assert.Contains(t, out, model.ToolVersion)
 	assert.Contains(t, out, model.SchemaVersion)
 
+	out, errOut, code = run(t, "--version")
+	require.Equal(t, 0, code, "stderr: %s", errOut)
+	assert.Contains(t, out, model.ToolVersion)
+	assert.Contains(t, out, "debt version")
+
 	out, errOut, code = run(t, "version", "--format", "json")
 	require.Equal(t, 0, code, "stderr: %s", errOut)
 	var v map[string]string

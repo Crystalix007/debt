@@ -35,6 +35,7 @@ func NewRootCmd() *cobra.Command {
 		Use:           "debt",
 		Short:         "Deterministic, evidence-backed software-debt analyzer",
 		Long:          "debt measures software debt as an eight-axis evidence vector with coverage, confidence and deterministic evidence. It never reports a single opaque fitness score; --composite is an optional human-only rollup.",
+		Version:       model.ToolVersion,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
