@@ -42,6 +42,7 @@ func NewRootCmd() *cobra.Command {
 	root.PersistentFlags().StringVar(&configFile, "config", "", "path to .debt.toml (default: <PATH>/.debt.toml when present)")
 	root.AddCommand(
 		newScanCmd(&configFile),
+		newBriefCmd(&configFile),
 		newHistoryCmd(&configFile),
 		newBaselineCmd(&configFile),
 		newExplainCmd(&configFile),
