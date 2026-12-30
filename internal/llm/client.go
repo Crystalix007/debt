@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"debt/internal/model"
+	"github.com/Crystalix007/debt/internal/model"
 )
 
 const (

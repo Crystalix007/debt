@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/model"
-	"debt/internal/report"
-	"debt/internal/score"
-	"debt/internal/signals"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/report"
+	"github.com/Crystalix007/debt/internal/score"
+	"github.com/Crystalix007/debt/internal/signals"
 )
 
 func sampleReport(t *testing.T, withComposite bool) model.Report {

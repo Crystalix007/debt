@@ -9,13 +9,13 @@ import (
 	"sort"
 	"strings"
 
-	"debt/internal/config"
-	"debt/internal/golang"
-	"debt/internal/llm"
-	"debt/internal/model"
-	"debt/internal/score"
-	"debt/internal/signals"
-	"debt/internal/vcs"
+	"github.com/Crystalix007/debt/internal/config"
+	"github.com/Crystalix007/debt/internal/golang"
+	"github.com/Crystalix007/debt/internal/llm"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/score"
+	"github.com/Crystalix007/debt/internal/signals"
+	"github.com/Crystalix007/debt/internal/vcs"
 )
 
 // Options controls one scan.

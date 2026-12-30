@@ -1,4 +1,4 @@
-module debt
+module github.com/Crystalix007/debt
 
 go 1.25.0
 

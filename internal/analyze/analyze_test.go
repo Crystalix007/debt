@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/analyze"
-	"debt/internal/llm"
-	"debt/internal/model"
-	"debt/internal/testutil"
+	"github.com/Crystalix007/debt/internal/analyze"
+	"github.com/Crystalix007/debt/internal/llm"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/testutil"
 )
 
 func writeFixtureRepo(t *testing.T) *testutil.Repo {

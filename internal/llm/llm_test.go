@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/llm"
-	"debt/internal/model"
-	"debt/internal/vcs"
+	"github.com/Crystalix007/debt/internal/llm"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/vcs"
 )
 
 func clearLLMEnv(t *testing.T) {

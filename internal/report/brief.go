@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"debt/internal/model"
+	"github.com/Crystalix007/debt/internal/model"
 )
 
 // BriefSchemaVersion is the schema identifier for `debt brief` JSON.

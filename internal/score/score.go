@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"debt/internal/model"
-	"debt/internal/signals"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/signals"
 )
 
 // Options controls aggregation and rendering-level rollups.

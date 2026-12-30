@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/baseline"
-	"debt/internal/model"
+	"github.com/Crystalix007/debt/internal/baseline"
+	"github.com/Crystalix007/debt/internal/model"
 )
 
 func axisSummary(axis, status string, density, mass, coverage float64) model.AxisSummary {

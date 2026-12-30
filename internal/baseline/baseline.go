@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"debt/internal/model"
+	"github.com/Crystalix007/debt/internal/model"
 )
 
 // Schema identifiers and defaults.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"debt/internal/history"
+	"github.com/Crystalix007/debt/internal/history"
 )
 
 // JSONHistory renders a history document as deterministic JSON.

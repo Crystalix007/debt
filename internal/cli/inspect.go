@@ -6,9 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"debt/internal/analyze"
-	"debt/internal/report"
-	"debt/internal/score"
+	"github.com/Crystalix007/debt/internal/analyze"
+	"github.com/Crystalix007/debt/internal/report"
+	"github.com/Crystalix007/debt/internal/score"
 )
 
 func newExplainCmd(configFile *string) *cobra.Command {

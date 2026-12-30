@@ -6,9 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"debt/internal/config"
-	"debt/internal/report"
-	"debt/internal/signals"
+	"github.com/Crystalix007/debt/internal/config"
+	"github.com/Crystalix007/debt/internal/report"
+	"github.com/Crystalix007/debt/internal/signals"
 )
 
 func newConfigCmd() *cobra.Command {

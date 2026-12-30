@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"debt/internal/analyze"
-	"debt/internal/report"
+	"github.com/Crystalix007/debt/internal/analyze"
+	"github.com/Crystalix007/debt/internal/report"
 )
 
 func newBriefCmd(configFile *string) *cobra.Command {

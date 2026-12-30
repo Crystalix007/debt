@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/llm"
-	"debt/internal/model"
+	"github.com/Crystalix007/debt/internal/llm"
+	"github.com/Crystalix007/debt/internal/model"
 )
 
 func clearCLIEnv(t *testing.T) {

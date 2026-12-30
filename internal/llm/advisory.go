@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"debt/internal/model"
-	"debt/internal/vcs"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/vcs"
 )
 
 const (

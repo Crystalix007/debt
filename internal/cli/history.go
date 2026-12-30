@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"debt/internal/history"
-	"debt/internal/report"
+	"github.com/Crystalix007/debt/internal/history"
+	"github.com/Crystalix007/debt/internal/report"
 )
 
 func newHistoryCmd(configFile *string) *cobra.Command {

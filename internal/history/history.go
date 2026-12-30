@@ -9,11 +9,11 @@ import (
 	"os"
 	"sort"
 
-	"debt/internal/analyze"
-	"debt/internal/config"
-	"debt/internal/model"
-	"debt/internal/signals"
-	"debt/internal/vcs"
+	"github.com/Crystalix007/debt/internal/analyze"
+	"github.com/Crystalix007/debt/internal/config"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/signals"
+	"github.com/Crystalix007/debt/internal/vcs"
 )
 
 // SchemaVersion is the canonical wire schema identifier for history documents.

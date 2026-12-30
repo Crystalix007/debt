@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/golang"
-	"debt/internal/model"
-	"debt/internal/signals"
-	"debt/internal/vcs"
+	"github.com/Crystalix007/debt/internal/golang"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/signals"
+	"github.com/Crystalix007/debt/internal/vcs"
 )
 
 func inputFile(path, content string) golang.InputFile {

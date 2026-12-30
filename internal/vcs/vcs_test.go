@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/testutil"
-	"debt/internal/vcs"
+	"github.com/Crystalix007/debt/internal/testutil"
+	"github.com/Crystalix007/debt/internal/vcs"
 )
 
 func TestOpenAndResolveRev(t *testing.T) {

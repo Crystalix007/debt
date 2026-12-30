@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"debt/internal/analyze"
-	"debt/internal/model"
-	"debt/internal/report"
+	"github.com/Crystalix007/debt/internal/analyze"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/report"
 )
 
 // Execute runs the CLI with args and returns a process exit code. Errors are

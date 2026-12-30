@@ -7,7 +7,7 @@ import (
 	"math"
 	"sort"
 
-	"debt/internal/model"
+	"github.com/Crystalix007/debt/internal/model"
 )
 
 // SignalDef documents one deterministic signal: its axis, unit kind, direction,

@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"debt/internal/analyze"
-	"debt/internal/baseline"
-	"debt/internal/model"
+	"github.com/Crystalix007/debt/internal/analyze"
+	"github.com/Crystalix007/debt/internal/baseline"
+	"github.com/Crystalix007/debt/internal/model"
 )
 
 func newBaselineCmd(configFile *string) *cobra.Command {

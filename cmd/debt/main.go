@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"debt/internal/cli"
+	"github.com/Crystalix007/debt/internal/cli"
 )
 
 func main() {

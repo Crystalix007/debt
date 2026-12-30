@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/cli"
-	"debt/internal/model"
-	"debt/internal/report"
-	"debt/internal/score"
-	"debt/internal/signals"
-	"debt/internal/testutil"
+	"github.com/Crystalix007/debt/internal/cli"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/report"
+	"github.com/Crystalix007/debt/internal/score"
+	"github.com/Crystalix007/debt/internal/signals"
+	"github.com/Crystalix007/debt/internal/testutil"
 )
 
 func run(t *testing.T, args ...string) (string, string, int) {

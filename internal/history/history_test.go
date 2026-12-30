@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/history"
-	"debt/internal/model"
-	"debt/internal/report"
-	"debt/internal/testutil"
+	"github.com/Crystalix007/debt/internal/history"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/report"
+	"github.com/Crystalix007/debt/internal/testutil"
 )
 
 func TestSampleIndices(t *testing.T) {

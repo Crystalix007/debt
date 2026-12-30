@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
-	"debt/internal/model"
-	"debt/internal/score"
-	"debt/internal/signals"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/score"
+	"github.com/Crystalix007/debt/internal/signals"
 )
 
 // JSON renders a report as canonical deterministic JSON with a trailing newline.

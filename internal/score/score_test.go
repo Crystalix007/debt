@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/model"
-	"debt/internal/score"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/score"
 )
 
 func obs(unit, axis, signal string, raw, sev, cov, conf float64, ev ...string) model.Observation {

@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/golang"
+	"github.com/Crystalix007/debt/internal/golang"
 )
 
 func file(path, content string) golang.InputFile {

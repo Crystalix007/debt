@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"debt/internal/golang"
-	"debt/internal/model"
-	"debt/internal/vcs"
+	"github.com/Crystalix007/debt/internal/golang"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/vcs"
 )
 
 // HistoryData is the commit window available for history-based signals.

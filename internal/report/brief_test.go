@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/model"
-	"debt/internal/report"
-	"debt/internal/score"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/report"
+	"github.com/Crystalix007/debt/internal/score"
 )
 
 func TestBriefDocumentSchemaBoundedTargetsAndEvidence(t *testing.T) {

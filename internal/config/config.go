@@ -12,8 +12,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"debt/internal/model"
-	"debt/internal/vcs"
+	"github.com/Crystalix007/debt/internal/model"
+	"github.com/Crystalix007/debt/internal/vcs"
 )
 
 // FileName is the default configuration file name looked up at the scan root.

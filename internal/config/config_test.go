@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"debt/internal/config"
+	"github.com/Crystalix007/debt/internal/config"
 )
 
 func TestDefaultValidateAndHashDeterministic(t *testing.T) {
