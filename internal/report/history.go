@@ -1,11 +1,15 @@
 package report
 
 import (
+	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/Crystalix007/debt/internal/history"
+	"github.com/Crystalix007/debt/internal/model"
 )
 
 // JSONHistory renders a history document as deterministic JSON.
@@ -73,4 +77,124 @@ func shortSHA(sha string) string {
 		return sha[:10]
 	}
 	return sha
+}
+
+// CSVHistoryOptions selects optional row and metric filters for CSV output.
+type CSVHistoryOptions struct {
+	Axis   string // optional single axis ID; empty means all axes
+	Metric string // optional metric column (density, mass or systemic); empty means all three
+}
+
+// Validate checks CSV options before an expensive history sweep.
+func (o CSVHistoryOptions) Validate() error {
+	if o.Axis != "" && !model.IsAxis(o.Axis) {
+		return fmt.Errorf("unknown axis %q (valid: %v)", o.Axis, model.Axes)
+	}
+	switch o.Metric {
+	case "", history.MetricDensity, history.MetricMass, history.MetricSystemic:
+		return nil
+	}
+	return fmt.Errorf("unknown metric %q (valid: %s, %s, %s)", o.Metric,
+		history.MetricDensity, history.MetricMass, history.MetricSystemic)
+}
+
+var (
+	csvHistoryPrefix         = []string{"point_index", "commit_index", "axis", "status"}
+	csvHistoryDefaultMetrics = []string{"density", "mass", "systemic"}
+	csvHistorySuffix         = []string{
+		"coverage", "confidence", "eligible_units", "measured_units", "unknown_units",
+		"files_changed", "renames", "commit", "author_date", "subject",
+	}
+)
+
+// CSVHistory renders a history document as UTF-8 RFC 4180 CSV, one row per
+// sampled point and axis in canonical model.Axes order. With Metric set, only
+// that metric column is emitted so it always lands in column 5 (gnuplot
+// `using 2:5`). Nil metric pointers render as empty cells, never 0.
+func CSVHistory(d history.Document, opts CSVHistoryOptions) ([]byte, error) {
+	if err := opts.Validate(); err != nil {
+		return nil, err
+	}
+	metrics := csvHistoryDefaultMetrics
+	if opts.Metric != "" {
+		metrics = []string{opts.Metric}
+	}
+	header := make([]string, 0, len(csvHistoryPrefix)+len(metrics)+len(csvHistorySuffix))
+	header = append(header, csvHistoryPrefix...)
+	header = append(header, metrics...)
+	header = append(header, csvHistorySuffix...)
+
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	if err := w.Write(header); err != nil {
+		return nil, err
+	}
+	for _, p := range d.Points {
+		byAxis := make(map[string]history.AxisPoint, len(p.Axes))
+		for _, a := range p.Axes {
+			byAxis[a.Axis] = a
+		}
+		for _, axis := range model.Axes {
+			if opts.Axis != "" && axis != opts.Axis {
+				continue
+			}
+			a, ok := byAxis[axis]
+			if !ok {
+				continue
+			}
+			row := make([]string, 0, len(header))
+			row = append(row,
+				strconv.Itoa(p.Index),
+				strconv.Itoa(p.CommitIndex),
+				axis,
+				a.Status,
+			)
+			for _, metric := range metrics {
+				row = append(row, formatHistoryMetric(a, metric))
+			}
+			row = append(row,
+				formatHistoryFloat(a.Coverage),
+				formatHistoryOptFloat(a.Confidence),
+				strconv.Itoa(a.EligibleUnits),
+				strconv.Itoa(a.MeasuredUnits),
+				strconv.Itoa(a.UnknownUnits),
+				strconv.Itoa(p.FilesChanged),
+				strconv.Itoa(p.Renames),
+				p.Commit,
+				p.AuthorDate,
+				p.Subject,
+			)
+			if err := w.Write(row); err != nil {
+				return nil, err
+			}
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func formatHistoryMetric(a history.AxisPoint, metric string) string {
+	switch metric {
+	case history.MetricDensity:
+		return formatHistoryOptFloat(a.Density)
+	case history.MetricMass:
+		return formatHistoryOptFloat(a.Mass)
+	case history.MetricSystemic:
+		return formatHistoryOptFloat(a.Systemic)
+	}
+	return ""
+}
+
+func formatHistoryOptFloat(v *float64) string {
+	if v == nil {
+		return ""
+	}
+	return formatHistoryFloat(*v)
+}
+
+func formatHistoryFloat(v float64) string {
+	return strconv.FormatFloat(v, 'g', -1, 64)
 }
