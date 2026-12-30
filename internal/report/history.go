@@ -87,14 +87,18 @@ type CSVHistoryOptions struct {
 
 // Validate checks CSV options before an expensive history sweep.
 func (o CSVHistoryOptions) Validate() error {
-	if o.Axis != "" && !model.IsAxis(o.Axis) {
-		return fmt.Errorf("unknown axis %q (valid: %v)", o.Axis, model.Axes)
+	return validateAxisMetric(o.Axis, o.Metric)
+}
+
+func validateAxisMetric(axis, metric string) error {
+	if axis != "" && !model.IsAxis(axis) {
+		return fmt.Errorf("unknown axis %q (valid: %v)", axis, model.Axes)
 	}
-	switch o.Metric {
+	switch metric {
 	case "", history.MetricDensity, history.MetricMass, history.MetricSystemic:
 		return nil
 	}
-	return fmt.Errorf("unknown metric %q (valid: %s, %s, %s)", o.Metric,
+	return fmt.Errorf("unknown metric %q (valid: %s, %s, %s)", metric,
 		history.MetricDensity, history.MetricMass, history.MetricSystemic)
 }
 

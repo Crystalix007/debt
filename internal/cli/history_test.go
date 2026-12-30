@@ -177,7 +177,81 @@ func TestHistoryCSVValidationAndOut(t *testing.T) {
 func TestHistoryHelpMentionsCSVAndGnuplot(t *testing.T) {
 	out, errOut, code := run(t, "history", "--help")
 	require.Equal(t, 0, code, "stderr: %s", errOut)
-	for _, want := range []string{"--format", "csv", "gnuplot", "using 2:5", "Excel", "--axis", "--metric", "empty"} {
+	for _, want := range []string{"--format", "csv", "gnuplot", "using 2:5", "Excel", "--axis", "--metric", "empty", "html", "browser", "interactive", "embedded"} {
 		assert.Contains(t, out, want)
 	}
+}
+
+func extractEmbeddedCLIHistory(t *testing.T, markup string) history.Document {
+	t.Helper()
+	const open = `<script id="debt-history-data" type="application/json">`
+	start := strings.Index(markup, open)
+	require.GreaterOrEqual(t, start, 0, "embedded history data element must exist")
+	rest := markup[start+len(open):]
+	end := strings.Index(rest, "</script>")
+	require.GreaterOrEqual(t, end, 0, "embedded history data element must be closed")
+	var doc history.Document
+	require.NoError(t, json.Unmarshal([]byte(rest[:end]), &doc))
+	return doc
+}
+
+func TestHistoryHTMLCommand(t *testing.T) {
+	r := historyCLIFixture(t)
+	out, errOut, code := run(t, "history", r.Dir, "--format", "html")
+	require.Equal(t, 0, code, "stderr: %s", errOut)
+	assert.Empty(t, errOut)
+	assert.True(t, strings.HasPrefix(out, "<!DOCTYPE html>"))
+	assert.Contains(t, out, `<script id="debt-history-data" type="application/json">`)
+	for _, banned := range []string{`src="http`, `href="http`, `@import`, `//cdn`, `<link `} {
+		assert.NotContains(t, out, banned, "HTML viewer must be offline and self-contained")
+	}
+
+	// Embedded data matches the authoritative JSON history document.
+	js, errOut, code := run(t, "history", r.Dir, "--format", "json")
+	require.Equal(t, 0, code, "stderr: %s", errOut)
+	var jsonDoc history.Document
+	require.NoError(t, json.Unmarshal([]byte(js), &jsonDoc))
+	embedded := extractEmbeddedCLIHistory(t, out)
+	assert.Equal(t, jsonDoc, embedded)
+
+	// Repeated runs are byte-identical.
+	out2, errOut, code := run(t, "history", r.Dir, "--format", "html")
+	require.Equal(t, 0, code, "stderr: %s", errOut)
+	assert.Equal(t, out, out2)
+
+	// --out writes the same bytes to a nested path and prints nothing.
+	outPath := filepath.Join(t.TempDir(), "nested", "history.html")
+	stdout, stderr, code := run(t, "history", r.Dir, "--format", "html", "--out", outPath)
+	require.Equal(t, 0, code, "stderr: %s", stderr)
+	assert.Empty(t, stdout)
+	written, err := os.ReadFile(outPath)
+	require.NoError(t, err)
+	assert.Equal(t, out, string(written))
+}
+
+func TestHistoryHTMLInitialFilterFlagsAndValidation(t *testing.T) {
+	r := historyCLIFixture(t)
+	out, errOut, code := run(t, "history", r.Dir, "--format", "html", "--axis", "comprehension", "--metric", "mass")
+	require.Equal(t, 0, code, "stderr: %s", errOut)
+	assert.Contains(t, out, `data-initial-axis="comprehension"`)
+	assert.Contains(t, out, `data-initial-metric="mass"`)
+	assert.Contains(t, out, `data-initial-x="commit_index"`)
+	assert.Contains(t, out, `<input type="checkbox" name="axis" value="comprehension" checked>`)
+	assert.NotContains(t, out, `<input type="checkbox" name="axis" value="coupling" checked>`)
+	assert.Contains(t, out, `<option value="mass" selected>`)
+
+	stdout, stderr, code := run(t, "history", r.Dir, "--format", "html", "--axis", "bogus")
+	assert.NotEqual(t, 0, code)
+	assert.Contains(t, stderr, "unknown axis")
+	assert.Empty(t, stdout)
+
+	stdout, stderr, code = run(t, "history", r.Dir, "--format", "html", "--metric", "bogus")
+	assert.NotEqual(t, 0, code)
+	assert.Contains(t, stderr, "unknown metric")
+	assert.Empty(t, stdout)
+
+	stdout, stderr, code = run(t, "history", r.Dir, "--format", "text", "--axis", "comprehension")
+	assert.NotEqual(t, 0, code)
+	assert.Contains(t, stderr, "requires --format csv")
+	assert.Empty(t, stdout)
 }
