@@ -391,6 +391,15 @@ func Evaluate(in Input) Result {
 	defFileDup := mustDef("accretion.file.duplication")
 	defRepoDup := mustDef("accretion.repo.duplication")
 	defLegacy := mustDef("accretion.file.legacy_markers")
+	defTransitive := mustDef("accretion.function.transitively_unreferenced")
+	for _, fn := range rm.Functions {
+		raw := 0.0
+		if fn.TransitivelyUnreferenced {
+			raw = 1.0
+		}
+		em.measured(defTransitive, fn.ID, raw, raw, 1, defTransitive.BaseConfidence,
+			[]string{fmt.Sprintf("%s:%d-%d function %s transitively_unreferenced=%v", fn.File, fn.StartLine, fn.EndLine, fn.Name, fn.TransitivelyUnreferenced)})
+	}
 	for _, fm := range rm.Files {
 		if fm.ParseError != "" || fm.IsTest {
 			continue

@@ -188,18 +188,20 @@ func typeName(expr ast.Expr) string {
 }
 
 type patternCollector struct {
-	fset     *token.FileSet
-	path     string
-	isTest   bool
-	ignored  []Evidence
-	panics   []Evidence
-	nested   []Evidence
-	polling  []Evidence
-	gorouts  []Evidence
-	legacy   []Evidence
-	skips    []Evidence
-	configs  []Evidence
-	comments []*ast.CommentGroup
+	fset         *token.FileSet
+	path         string
+	isTest       bool
+	ignored      []Evidence
+	panics       []Evidence
+	nested       []Evidence
+	polling      []Evidence
+	gorouts      []Evidence
+	legacy       []Evidence
+	skips        []Evidence
+	configs      []Evidence
+	comments     []*ast.CommentGroup
+	closureCyclo map[*ast.FuncDecl]int
+	closureNest  map[*ast.FuncDecl]int
 }
 
 var flagDefMethods = map[string]bool{
@@ -224,6 +226,12 @@ func (c *patternCollector) ev(pos token.Pos, msg string) Evidence {
 }
 
 func (c *patternCollector) collectFile(file *ast.File) {
+	if c.closureCyclo == nil {
+		c.closureCyclo = make(map[*ast.FuncDecl]int)
+	}
+	if c.closureNest == nil {
+		c.closureNest = make(map[*ast.FuncDecl]int)
+	}
 	c.comments = file.Comments
 	for _, cg := range file.Comments {
 		for _, cm := range cg.List {
@@ -318,34 +326,260 @@ func (c *patternCollector) collectNestedLoops(file *ast.File) {
 	ast.Walk(v, file)
 }
 
+const maxClosureFuncLitDepth = 8
+
 type loopVisitor struct {
-	collector *patternCollector
-	depth     int
-	stack     []bool
+	collector    *patternCollector
+	depth        int
+	frames       []loopFrame
+	currentFunc  *ast.FuncDecl
+	funcStack    []*ast.FuncDecl
+	funcLitDepth int
+	funcLitBase  []int
+	controlDepth int
+}
+
+type loopFrame struct {
+	loopInc    bool
+	controlInc bool
+	funcDecl   *ast.FuncDecl
+	funcLit    bool
 }
 
 func (v *loopVisitor) Visit(n ast.Node) ast.Visitor {
 	if n == nil {
-		if len(v.stack) > 0 {
-			inc := v.stack[len(v.stack)-1]
-			v.stack = v.stack[:len(v.stack)-1]
-			if inc {
+		if len(v.frames) > 0 {
+			f := v.frames[len(v.frames)-1]
+			v.frames = v.frames[:len(v.frames)-1]
+			if f.loopInc {
 				v.depth--
+			}
+			if f.controlInc {
+				v.controlDepth--
+			}
+			if f.funcDecl != nil {
+				if len(v.funcStack) > 0 {
+					v.funcStack = v.funcStack[:len(v.funcStack)-1]
+				}
+				if len(v.funcStack) > 0 {
+					v.currentFunc = v.funcStack[len(v.funcStack)-1]
+				} else {
+					v.currentFunc = nil
+				}
+			}
+			if f.funcLit {
+				v.funcLitDepth--
+				if len(v.funcLitBase) > 0 {
+					v.funcLitBase = v.funcLitBase[:len(v.funcLitBase)-1]
+				}
 			}
 		}
 		return nil
 	}
-	inc := false
+
+	frame := loopFrame{}
+
+	if fd, ok := n.(*ast.FuncDecl); ok {
+		v.funcStack = append(v.funcStack, fd)
+		v.currentFunc = fd
+		frame.funcDecl = fd
+	}
+
+	if _, ok := n.(*ast.FuncLit); ok {
+		v.funcLitDepth++
+		v.funcLitBase = append(v.funcLitBase, v.controlDepth)
+		frame.funcLit = true
+	}
+
+	if v.funcLitDepth > 0 && v.funcLitDepth <= maxClosureFuncLitDepth && v.currentFunc != nil {
+		switch x := n.(type) {
+		case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt:
+			v.collector.closureCyclo[v.currentFunc]++
+		case *ast.CaseClause:
+			if len(x.List) > 0 {
+				v.collector.closureCyclo[v.currentFunc]++
+			}
+		case *ast.CommClause:
+			if x.Comm != nil {
+				v.collector.closureCyclo[v.currentFunc]++
+			}
+		case *ast.BinaryExpr:
+			if x.Op == token.LAND || x.Op == token.LOR {
+				v.collector.closureCyclo[v.currentFunc]++
+			}
+		}
+	}
+
+	controlInc := false
+	switch n.(type) {
+	case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+		controlInc = true
+		v.controlDepth++
+		if v.funcLitDepth > 0 && v.funcLitDepth <= maxClosureFuncLitDepth && v.currentFunc != nil && len(v.funcLitBase) > 0 {
+			rel := v.controlDepth - v.funcLitBase[len(v.funcLitBase)-1]
+			if rel > v.collector.closureNest[v.currentFunc] {
+				v.collector.closureNest[v.currentFunc] = rel
+			}
+		}
+	}
+	frame.controlInc = controlInc
+
+	loopInc := false
 	switch n.(type) {
 	case *ast.ForStmt, *ast.RangeStmt:
 		if v.depth > 0 {
 			v.collector.nested = append(v.collector.nested, v.collector.ev(n.Pos(), "loop nested inside loop"))
 		}
-		inc = true
+		loopInc = true
 		v.depth++
 	}
-	v.stack = append(v.stack, inc)
+	frame.loopInc = loopInc
+
+	v.frames = append(v.frames, frame)
 	return v
+}
+
+// callRef is one syntactic call site extracted from a function body.
+// Kind is "ident" for a bare identifier call, "selector" for a method or
+// package-qualified call, and "pkg" for a package-qualified call whose
+// qualifier resolves to an internal import path.
+type callRef struct {
+	Kind      string
+	Name      string
+	Qualifier string
+	PkgPath   string
+}
+
+// extractCallRefs walks a function body and returns every call expression
+// that could refer to a function or method. Nested function literals are
+// included because they execute as part of the enclosing declaration.
+func extractCallRefs(body *ast.BlockStmt, importAliases map[string]string) []callRef {
+	if body == nil {
+		return nil
+	}
+	var refs []callRef
+	ast.Inspect(body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		switch fun := call.Fun.(type) {
+		case *ast.Ident:
+			refs = append(refs, callRef{Kind: "ident", Name: fun.Name})
+		case *ast.SelectorExpr:
+			name := fun.Sel.Name
+			if id, ok := fun.X.(*ast.Ident); ok {
+				if pkgPath, ok := importAliases[id.Name]; ok {
+					refs = append(refs, callRef{Kind: "pkg", Name: name, Qualifier: id.Name, PkgPath: pkgPath})
+				} else {
+					refs = append(refs, callRef{Kind: "selector", Name: name, Qualifier: id.Name})
+				}
+			} else {
+				refs = append(refs, callRef{Kind: "selector", Name: name})
+			}
+		}
+		return true
+	})
+	return refs
+}
+
+// importAliases maps the local name of each import in a file to its import
+// path. The explicit alias wins; otherwise the last path segment is used.
+func importAliases(file *ast.File) map[string]string {
+	aliases := make(map[string]string)
+	for _, spec := range file.Imports {
+		impPath := strings.Trim(spec.Path.Value, `"`)
+		if impPath == "" {
+			continue
+		}
+		name := ""
+		if spec.Name != nil {
+			name = spec.Name.Name
+		} else {
+			parts := strings.Split(impPath, "/")
+			name = parts[len(parts)-1]
+		}
+		if name == "" || name == "_" || name == "." {
+			continue
+		}
+		aliases[name] = impPath
+	}
+	return aliases
+}
+
+// interfaceMethodNames returns the set of method names declared by interface
+// types in a file. These names are treated as call-graph roots because
+// interface dispatch is resolved dynamically.
+func interfaceMethodNames(file *ast.File) map[string]bool {
+	names := make(map[string]bool)
+	for _, decl := range file.Decls {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok || gd.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			ts, ok := spec.(*ast.TypeSpec)
+			if !ok {
+				continue
+			}
+			it, ok := ts.Type.(*ast.InterfaceType)
+			if !ok || it.Methods == nil {
+				continue
+			}
+			for _, f := range it.Methods.List {
+				for _, n := range f.Names {
+					if n != nil && n.Name != "" {
+						names[n.Name] = true
+					}
+				}
+			}
+		}
+	}
+	return names
+}
+
+// packageVarInitRefs returns call references found in package-level variable
+// initializers. Package-level initializers run before main and therefore act
+// as entry points for reachability.
+func packageVarInitRefs(file *ast.File, importAliases map[string]string) []callRef {
+	var refs []callRef
+	for _, decl := range file.Decls {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok || gd.Tok != token.VAR {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for _, value := range vs.Values {
+				ast.Inspect(value, func(n ast.Node) bool {
+					call, ok := n.(*ast.CallExpr)
+					if !ok {
+						return true
+					}
+					switch fun := call.Fun.(type) {
+					case *ast.Ident:
+						refs = append(refs, callRef{Kind: "ident", Name: fun.Name})
+					case *ast.SelectorExpr:
+						name := fun.Sel.Name
+						if id, ok := fun.X.(*ast.Ident); ok {
+							if pkgPath, ok := importAliases[id.Name]; ok {
+								refs = append(refs, callRef{Kind: "pkg", Name: name, Qualifier: id.Name, PkgPath: pkgPath})
+							} else {
+								refs = append(refs, callRef{Kind: "selector", Name: name, Qualifier: id.Name})
+							}
+						} else {
+							refs = append(refs, callRef{Kind: "selector", Name: name})
+						}
+					}
+					return true
+				})
+			}
+		}
+	}
+	return refs
 }
 
 func countExportedDecls(file *ast.File) int {

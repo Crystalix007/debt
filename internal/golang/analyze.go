@@ -33,6 +33,7 @@ func Analyze(files []InputFile) *RepoMetrics {
 
 	parsedData := make(map[string][]byte)
 	idCounts := make(map[string]int)
+	cg := newCallGraph()
 
 	for _, f := range in {
 		if f.Binary || f.Large {
@@ -70,7 +71,7 @@ func Analyze(files []InputFile) *RepoMetrics {
 		if isTest {
 			rm.TestGoFiles++
 		}
-		fm := analyzeGoFile(f.Path, f.Data, rm.ModulePath, isTest, &rm.ParseFailures, &idCounts)
+		fm := analyzeGoFile(f.Path, f.Data, rm.ModulePath, isTest, &rm.ParseFailures, &idCounts, cg)
 		if fm.ParseError == "" {
 			parsedData[f.Path] = f.Data
 		}
@@ -87,6 +88,8 @@ func Analyze(files []InputFile) *RepoMetrics {
 
 	rm.Packages = buildPackages(rm.Files, rm.ModulePath)
 	rm.Duplication = analyzeDuplication(parsedData)
+	cg.finalize(rm.Functions)
+	rm.CallGraph = cg
 	for i := range rm.Files {
 		fm := &rm.Files[i]
 		if fm.IsTest || fm.ParseError != "" {
@@ -139,7 +142,7 @@ func isOpsScript(p string) bool {
 	return false
 }
 
-func analyzeGoFile(filePath string, data []byte, modulePath string, isTest bool, parseFailures *int, idCounts *map[string]int) FileMetrics {
+func analyzeGoFile(filePath string, data []byte, modulePath string, isTest bool, parseFailures *int, idCounts *map[string]int, cg *CallGraph) FileMetrics {
 	fset := token.NewFileSet()
 	fm := FileMetrics{
 		Path:        filePath,
@@ -172,6 +175,17 @@ func analyzeGoFile(filePath string, data []byte, modulePath string, isTest bool,
 		fm.Imports = append(fm.Imports, imp)
 	}
 
+	pc := &patternCollector{fset: fset, path: filePath, isTest: isTest}
+	pc.collectFile(file)
+	aliases := importAliases(file)
+	ifaceMethods := interfaceMethodNames(file)
+	if cg != nil {
+		cg.addInterfaceMethods(ifaceMethods)
+		for _, ref := range packageVarInitRefs(file, aliases) {
+			cg.addRootRef(fm.PackagePath, fm.PackageName, ref)
+		}
+	}
+
 	for _, decl := range file.Decls {
 		fd, ok := decl.(*ast.FuncDecl)
 		if !ok || fd.Name == nil {
@@ -192,6 +206,11 @@ func analyzeGoFile(filePath string, data []byte, modulePath string, isTest bool,
 		start := fset.Position(fd.Pos()).Line
 		end := fset.Position(fd.End()).Line
 		boolFlags := countBoolParams(fd.Type.Params) + localBoolFlags(fd.Body)
+		cyclo := cyclomatic(fd.Body) + pc.closureCyclo[fd]
+		nest := maxNesting(fd.Body)
+		if closureNest := pc.closureNest[fd]; closureNest > nest {
+			nest = closureNest
+		}
 		fn := FunctionMetrics{
 			ID:           id,
 			File:         filePath,
@@ -202,20 +221,24 @@ func analyzeGoFile(filePath string, data []byte, modulePath string, isTest bool,
 			StartLine:    start,
 			EndLine:      end,
 			Lines:        end - start + 1,
-			Cyclomatic:   cyclomatic(fd.Body),
-			Nesting:      maxNesting(fd.Body),
+			Cyclomatic:   cyclo,
+			Nesting:      nest,
 			Params:       fieldListCount(fd.Type.Params),
 			Returns:      fieldListCount(fd.Type.Results),
 			BooleanFlags: boolFlags,
 		}
 		fm.Functions = append(fm.Functions, fn)
+		if cg != nil {
+			cg.addFunction(fn, isTest, ifaceMethods)
+			for _, ref := range extractCallRefs(fd.Body, aliases) {
+				cg.addEdge(fn.ID, fm.PackagePath, fm.PackageName, ref)
+			}
+		}
 	}
 
 	fm.ExportedDecls = countExportedDecls(file)
 	fm.Interfaces, fm.InterfaceMethods = countInterfaces(file)
 
-	pc := &patternCollector{fset: fset, path: filePath, isTest: isTest}
-	pc.collectFile(file)
 	fm.IgnoredErrors = pc.ignored
 	fm.Panics = pc.panics
 	fm.NestedLoops = pc.nested

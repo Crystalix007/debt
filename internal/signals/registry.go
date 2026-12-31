@@ -151,6 +151,12 @@ var defs = []SignalDef{
 		Version: dupSignalVersion, Method: model.MethodDeterministic, Determinism: model.DeterminismReproducible, BaseConfidence: 0.85,
 	},
 	{
+		ID: "accretion.function.transitively_unreferenced", Axis: model.AxisAccretion, Subdimension: "dead_code",
+		UnitKind: model.UnitFunction, Description: "Function or method not reachable from any entry point (main, init, exported declarations, tests, package-level initializers, interface methods) in the intra-repository call graph.",
+		Direction: HigherIsWorse, Normalization: "binary: 1 when transitively unreferenced, 0 otherwise",
+		Version: signalVersion, Method: model.MethodDeterministic, Determinism: model.DeterminismReproducible, BaseConfidence: 0.8,
+	},
+	{
 		ID: "accretion.file.legacy_markers", Axis: model.AxisAccretion, Subdimension: "legacy_residue",
 		UnitKind: model.UnitFile, Description: "Legacy/residue markers (TODO, FIXME, HACK, XXX, DEPRECATED, LEGACY, WORKAROUND, SHIM) in comments.",
 		Direction: HigherIsWorse, Normalization: "saturating: 1-exp(-ln2*markers/3); 0 at 0, 0.5 at 3 markers",

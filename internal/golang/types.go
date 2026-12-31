@@ -47,6 +47,10 @@ type FunctionMetrics struct {
 	Params       int
 	Returns      int
 	BooleanFlags int
+
+	// TransitivelyUnreferenced is true when the function is not reachable
+	// from any entry point in the intra-repository call graph.
+	TransitivelyUnreferenced bool
 }
 
 // Import is one file import with a deterministic classification.
@@ -160,6 +164,7 @@ type RepoMetrics struct {
 	Packages       []PackageMetrics
 	Functions      []FunctionMetrics
 	Duplication    DuplicationMetrics
+	CallGraph      *CallGraph
 	CodeLines      int
 	TestLines      int
 	GoFiles        int
