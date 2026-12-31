@@ -1,0 +1,10 @@
+.pi-lens/
+.DS_Store
+/bin/
+/dist/
+*.out
+*.test
+coverage.*
+debt.db
+debt.db-*
+HANDOFF.md
